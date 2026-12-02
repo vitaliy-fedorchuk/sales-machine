@@ -9,6 +9,7 @@ import styles from "./ScrollScene.module.css";
 /**
  * Обгортка внутрішньої сторінки. Шукає всередині:
  *  [data-axis-mark="01"] — розділ на осі (номер + точка, точка заповнюється після проходу 45% екрана);
+ *                          + data-axis-mobile — лише на планшеті/телефоні (на desktop номер показує інше, напр. зміст /keysy);
  *  [data-twist]          — заголовок повернутий на петлі зліва й сірий, поки нижче третини екрана;
  *  [data-reveal]         — текст проявляється рядками від сірого до кольору тексту при скролі.
  */
@@ -30,6 +31,7 @@ export default function ScrollScene({ children, className }: { children: ReactNo
       num.textContent = el.dataset.axisMark ?? "";
       const dot = document.createElement("div");
       dot.className = styles.dot;
+      if ("axisMobile" in el.dataset) { num.classList.add(styles.mobileOnly); dot.classList.add(styles.mobileOnly); }
       layer.append(num, dot);
       return { el, num, dot, on: false };
     });

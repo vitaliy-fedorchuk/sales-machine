@@ -84,6 +84,12 @@
   background: var(--ink);
 }
 
+@media (min-width: 992px) {
+  .mobileOnly {
+    display: none;
+  }
+}
+
 /* рядок тексту, що проявляється: зліва колір тексту, справа сірий */
 .line {
   width: fit-content;

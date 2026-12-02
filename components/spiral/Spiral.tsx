@@ -94,7 +94,12 @@ export default function Spiral({ items }: Props) {
     const rootScale = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
     let rs = rootScale();
     const scaled = () => ({ ...cfg, fontSize: cfg.fontSize * rs, step: cfg.step * rs });
-    const fitFs = () => (widest > 0 ? ((vw - vw * cfg.left - 16 * rs) / widest) * 100 : Infinity);
+    // Відступ стрічки зліва. На телефоні 9% ширини замало — номери (вони на 34px лівіше) липли до краю;
+    // тут від краю до номера стільки ж, скільки від номера до стрічки (~20px).
+    const NUM_OFFSET = 34;
+    const leftFor = () => (vw < 640 ? Math.max(vw * cfg.left, (NUM_OFFSET + 20) * rs) : vw * cfg.left);
+    left = leftFor();
+    const fitFs = () => (widest > 0 ? ((vw - leftFor() - 16 * rs) / widest) * 100 : Infinity);
 
     let lay: Layout = computeLayout(items, vw, scaled(), fitFs());
 
@@ -111,8 +116,8 @@ export default function Spiral({ items }: Props) {
       vw = innerWidth;
       vh = innerHeight;
       fy = vh * cfg.focus;
-      left = vw * cfg.left;
       rs = rootScale();
+      left = leftFor();
       lay = computeLayout(items, vw, scaled(), fitFs());
       // Зберегти положення стрічки: та сама частка циклу, потім доводка.
       const k = lay.L / prev.L;
@@ -409,7 +414,7 @@ export default function Spiral({ items }: Props) {
             const label = pad(row.i + 1);
             if (num.key !== label) { num.key = label; num.el.textContent = label; }
             show(num, true);
-            num.el.style.transform = `translate3d(${left - 34 * rs}px,${(center - 6 * rs).toFixed(2)}px,0)`;
+            num.el.style.transform = `translate3d(${left - NUM_OFFSET * rs}px,${(center - 6 * rs).toFixed(2)}px,0)`;
             let op = 1 - Math.min(1, Math.abs(p.a) / 90) * 0.85;
             op *= 1 - 0.6 * dim * (1 - h);
             op += (1 - op) * h;

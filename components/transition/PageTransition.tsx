@@ -7,7 +7,9 @@
  *        поточна сторінка ([data-page-shift]) їде вгору на 15vh. Після накриття — router.push.
  * Enter: з 1.25 с від кліку (і коли нова сторінка вже відрендерилась) панель іде далі вгору (1 с),
  *        нова сторінка піднімається з +15vh.
- * Назад/вперед у браузері та prefers-reduced-motion — без анімації.
+ * Назад/вперед у браузері — той самий перехід: popstate перехоплюємо до Next (capture),
+ *        після накриття — router.replace на адресу, куди вже перейшла історія; прокрутка сторінки,
+ *        з якої йшли, відновлюється. prefers-reduced-motion — без анімації.
  */
 
 import gsap from "gsap";
@@ -26,6 +28,15 @@ let go: ((href: string) => boolean) | null = null;
 /** Перейти з анімацією з коду (не з <a>). false — якщо перехід недоступний, тоді викликайте router.push самі. */
 export const transitionTo = (href: string) => (go ? go(href) : false);
 
+// Прокрутка сторінок, з яких пішли, — щоб «назад» повертав на те саме місце
+const SCROLL_KEY = (path: string) => `sm:scroll:${path}`;
+const saveScroll = () => {
+  try { sessionStorage.setItem(SCROLL_KEY(location.pathname), String(Math.round(scrollY))); } catch {}
+};
+const savedScroll = (path: string) => {
+  try { return Number(sessionStorage.getItem(SCROLL_KEY(path))) || 0; } catch { return 0; }
+};
+
 const shiftEls = () => Array.from(document.querySelectorAll<HTMLElement>("[data-page-shift]"));
 
 export default function PageTransition() {
@@ -34,7 +45,8 @@ export default function PageTransition() {
   const panelRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
-  const state = useRef({ busy: false, target: "", enterAt: 0, timer: 0 });
+  const state = useRef({ busy: false, target: "", dest: "", restore: false, enterAt: 0, timer: 0 });
+  const shownRef = useRef(pathname); // сторінка, яка зараз на екрані (location під час popstate вже нова)
 
   // реєстрація ease, перехоплення кліків по внутрішніх посиланнях
   useEffect(() => {
@@ -54,16 +66,13 @@ export default function PageTransition() {
       getLenis()?.start();
     };
 
-    go = (href) => {
-      const url = new URL(href, location.href);
-      if (url.origin !== location.origin) return false;
+    /** Накрити екран панеллю і після цього перейти: push (клік) або replace (назад/вперед у браузері) */
+    const leave = (url: URL, mode: "push" | "replace") => {
       const dest = url.pathname + url.search + url.hash;
-      if (s.busy) return true;
-      if (url.pathname === location.pathname) return false;
-      if (reduce.matches) { router.push(dest); return true; }
-
       s.busy = true;
       s.target = url.pathname;
+      s.dest = dest;
+      s.restore = mode === "replace";
       s.enterAt = performance.now() + ENTER_AT;
       s.timer = window.setTimeout(reset, TIMEOUT);
       router.prefetch(dest);
@@ -84,8 +93,35 @@ export default function PageTransition() {
         .to(panel, { yPercent: -100, duration: 0.8, ease: "osmo" }, 0)
         .fromTo(label, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.6, ease: "osmo" }, 0.2)
         .fromTo(shiftEls(), { y: 0 }, { y: "-15vh", duration: 0.8, ease: "osmo" }, 0)
-        .call(() => router.push(dest), [], 0.8);
+        .call(() => (mode === "replace" ? router.replace(s.dest, { scroll: false }) : router.push(s.dest)), [], 0.8);
+    };
+
+    go = (href) => {
+      const url = new URL(href, location.href);
+      if (url.origin !== location.origin) return false;
+      if (s.busy) return true;
+      if (url.pathname === location.pathname) return false;
+      saveScroll();
+      if (reduce.matches) { router.push(url.pathname + url.search + url.hash); return true; }
+      leave(url, "push");
       return true;
+    };
+
+    // Назад / вперед у браузері: історія вже на новій адресі, але Next ще не перемалював —
+    // зупиняємо його обробник і робимо перехід самі (replace — не плодимо записів в історії).
+    const onPop = (e: PopStateEvent) => {
+      const url = new URL(location.href);
+      const from = shownRef.current;
+      if (reduce.matches || url.pathname === from) return; // лише хеш / та сама сторінка — як завжди
+      if (url.pathname.startsWith("/admin") || from.startsWith("/admin")) return;
+      if (s.busy) {
+        // ще накриваємо — просто змінюємо, куди йти; вже відкриваємо — нехай Next робить сам
+        if (s.target !== from) { e.stopImmediatePropagation(); s.target = url.pathname; s.dest = url.pathname + url.search + url.hash; s.restore = true; textRef.current!.textContent = pageName(url.pathname); }
+        return;
+      }
+      e.stopImmediatePropagation();
+      try { sessionStorage.setItem(SCROLL_KEY(from), String(Math.round(scrollY))); } catch {}
+      leave(url, "replace");
     };
 
     const onClick = (e: MouseEvent) => {
@@ -101,8 +137,10 @@ export default function PageTransition() {
     };
 
     window.addEventListener("click", onClick, true);
+    window.addEventListener("popstate", onPop, true);
     return () => {
       window.removeEventListener("click", onClick, true);
+      window.removeEventListener("popstate", onPop, true);
       go = null;
       reset();
     };
@@ -110,6 +148,7 @@ export default function PageTransition() {
 
   // нова сторінка відрендерилась → відкриття
   useEffect(() => {
+    shownRef.current = pathname;
     const s = state.current;
     if (!s.busy || pathname !== s.target) return;
     const panel = panelRef.current!;
@@ -119,10 +158,12 @@ export default function PageTransition() {
     const delay = Math.max(0, s.enterAt - performance.now());
     const t = window.setTimeout(() => {
       raf = requestAnimationFrame(() => {
-        window.scrollTo(0, 0);
+        // клік — на початок сторінки; назад/вперед — туди, де були
+        const y = s.restore ? savedScroll(pathname) : 0;
+        window.scrollTo(0, y);
         const lenis = getLenis();
-        lenis?.scrollTo(0, { immediate: true, force: true });
         lenis?.resize();
+        lenis?.scrollTo(y, { immediate: true, force: true });
 
         gsap.timeline({
           onComplete: () => {

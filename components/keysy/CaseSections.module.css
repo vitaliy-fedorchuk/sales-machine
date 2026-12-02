@@ -81,6 +81,45 @@
   color: var(--ink);
 }
 
+/* Номер активного розділу на осі навпроти активної категорії (вісь — на 2rem лівіше змісту,
+   як у ScrollScene: номер на 3.125rem лівіше осі). Переїжджає між рядками. */
+.indexMark {
+  position: absolute;
+  left: -2rem;
+  width: 0;
+  pointer-events: none;
+  transition: top 0.5s cubic-bezier(0.625, 0.05, 0, 1);
+}
+
+.indexMark i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  margin: -0.3125rem 0 0 -0.25rem;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.indexMarkNum {
+  position: absolute;
+  top: 0;
+  right: 0.875rem;
+  transform: translateY(-50%);
+  font: 500 0.75rem/1 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  animation: markIn 0.4s ease;
+}
+
+@keyframes markIn {
+  from {
+    opacity: 0;
+  }
+}
+
 /* активний пункт зсувається, як рядок у фокусі на головній */
 .indexActive {
   padding-left: 0.625rem;
@@ -135,6 +174,9 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     border: 0;
+  }
+  .indexMark {
+    display: none;
   }
   .indexItem {
     grid-template-columns: auto;

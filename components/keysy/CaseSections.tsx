@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getLenis } from "@/components/inner/SmoothScroll";
 import page from "@/components/inner/page.module.css";
 import { CATEGORIES, type Case } from "@/lib/pages/keysy";
@@ -29,6 +29,24 @@ export default function CaseSections({ cases }: { cases: readonly Case[] }) {
   const GROUPS = useMemo(() => groupsOf(cases), [cases]);
   const [active, setActive] = useState<string>(GROUPS[0].id);
   const sectionsRef = useRef<Map<string, HTMLElement>>(new Map());
+  // Номер активного розділу на осі — навпроти активної категорії в змісті (переїжджає за нею)
+  const listRef = useRef<HTMLOListElement>(null);
+  const [markTop, setMarkTop] = useState<number | null>(null);
+  const activeIdx = Math.max(0, GROUPS.findIndex((g) => g.id === active));
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const list = listRef.current;
+      const nav = list?.parentElement;
+      const btn = list?.querySelector<HTMLElement>("[aria-current]");
+      if (!nav || !btn) return;
+      const r = btn.getBoundingClientRect();
+      setMarkTop(r.top - nav.getBoundingClientRect().top + r.height / 2);
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [active]);
 
   useEffect(() => {
     const io = new IntersectionObserver(
@@ -54,7 +72,7 @@ export default function CaseSections({ cases }: { cases: readonly Case[] }) {
     <section className={styles.layout}>
       <nav className={styles.index} aria-label="Категории кейсов">
         <span className={styles.indexHead}>Категории</span>
-        <ol className={styles.indexList}>
+        <ol ref={listRef} className={styles.indexList}>
           {GROUPS.map((g) => (
             <li key={g.id}>
               <button
@@ -68,6 +86,14 @@ export default function CaseSections({ cases }: { cases: readonly Case[] }) {
             </li>
           ))}
         </ol>
+        {markTop !== null && (
+          <span className={styles.indexMark} style={{ top: markTop }} aria-hidden="true">
+            <span key={activeIdx} className={styles.indexMarkNum}>
+              {pad(activeIdx + 2)}
+            </span>
+            <i />
+          </span>
+        )}
       </nav>
 
       <div className={styles.sections}>
@@ -80,7 +106,7 @@ export default function CaseSections({ cases }: { cases: readonly Case[] }) {
             aria-labelledby={`cat-${g.id}`}
           >
             <div className={styles.head}>
-              <h2 id={`cat-${g.id}`} className={page.h2} data-axis-mark={pad(i + 2)} data-twist>
+              <h2 id={`cat-${g.id}`} className={page.h2} data-axis-mark={pad(i + 2)} data-axis-mobile data-twist>
                 {g.label}
               </h2>
               {/* кількість — лише біля заголовка розділу; у змісті зліва цифр немає */}
