@@ -4,6 +4,7 @@
 import { CONTACTS } from "@/lib/contacts";
 import { DIRECTIONS } from "@/lib/directions";
 import { KNIGA_PAGE } from "@/lib/pages/kniga";
+import { CATEGORIES, KEYSY_ITEMS, KEYSY_PAGE } from "@/lib/pages/keysy";
 import { CURATOR, GRADUATES, KURS_PAGE, SPEAKERS } from "@/lib/pages/kurs";
 import { AWARD_GLOSSARY, AWARDS, NAGRADY_PAGE, VIDEO_AWARDS } from "@/lib/pages/nagrady";
 import { OTZYVY_PAGE, REVIEWS } from "@/lib/pages/otzyvy";
@@ -216,6 +217,53 @@ type QuoteSrc = { role?: string; name: string; photo: string; text: string };
 const quoteOf = (q: QuoteSrc, size: number) => ({ role: q.role ?? "", name: q.name, photo: img(q.photo, size, size, q.name), text: q.text });
 
 const outroField: Field = { kind: "strings", key: "outro", label: "Текст после цитаты", item: "абзац", rows: 3 };
+
+// ---------- /keysy: картки кейсів по категоріях ----------
+
+const CATEGORY_OPTIONS = CATEGORIES.map((c) => ({ value: c.id, label: c.label }));
+
+export const keysyContent = defineContent({
+  key: "keysy",
+  title: "Кейсы",
+  group: "Страницы",
+  hint: "Страница /keysy: карточки кейсов по категориям — названия, ссылки, порядок.",
+  paths: ["/keysy"],
+  fields: [
+    ...pageHead(),
+    {
+      kind: "list",
+      key: "cases",
+      label: "Карточки кейсов",
+      item: "карточку",
+      title: "title",
+      subtitle: "href",
+      badge: "cat",
+      addTo: "start",
+      hint: "Порядок внутри категории — как здесь (перетаскивайте мышкой). Кейс, опубликованный в разделе «Кейсы», но не добавленный сюда, появится в начале своей категории сам.",
+      fields: [
+        { kind: "text", key: "title", label: "Название на карточке", required: true, max: 300 },
+        {
+          kind: "url",
+          key: "href",
+          label: "Ссылка",
+          required: true,
+          hint: "Кейс на нашем сайте — /stati/адрес-кейса. Публикация на другом сайте — полная ссылка https://…",
+        },
+        { kind: "select", key: "cat", label: "Категория (в ней стоит карточка)", options: CATEGORY_OPTIONS },
+        { kind: "select", key: "cat2", label: "Вторая категория (только подпись на карточке)", options: [{ value: "", label: "— нет —" }, ...CATEGORY_OPTIONS] },
+      ],
+    },
+    cta,
+    contactPopup,
+  ],
+  defaults: {
+    word: KEYSY_PAGE.word,
+    title: KEYSY_PAGE.title,
+    cases: KEYSY_ITEMS.map((c) => ({ title: c.title, href: c.href, cat: c.cat, cat2: c.cat2 ?? "" })),
+    cta: KEYSY_PAGE.cta,
+    contact: KEYSY_PAGE.contact,
+  },
+});
 
 export const prContent = defineContent({
   key: "pr",
@@ -941,6 +989,7 @@ export const codeContent = defineContent({
 
 export const CONTENT = [
   homeContent,
+  keysyContent,
   kursContent,
   knigaContent,
   otzyvyContent,

@@ -6,7 +6,8 @@ import SocialFooter from "@/components/inner/SocialFooter";
 import page from "@/components/inner/page.module.css";
 import CaseSections from "@/components/keysy/CaseSections";
 import { getPublishedCaseList } from "@/lib/cases";
-import { KEYSY_PAGE as P, resolveCases } from "@/lib/pages/keysy";
+import { getContent } from "@/lib/content";
+import { resolveCases } from "@/lib/pages/keysy";
 
 // Список кейсів — з бази. Адмінка скидає кеш сама; а якщо кейси додали в обхід неї (імпорт, сид) —
 // сторінка однаково оновиться не пізніше ніж за 10 хвилин.
@@ -18,7 +19,8 @@ export const metadata: Metadata = {
 };
 
 export default async function KeysyPage() {
-  const cases = resolveCases(await getPublishedCaseList());
+  const [P, published] = await Promise.all([getContent("keysy"), getPublishedCaseList()]);
+  const cases = resolveCases(published, P.cases);
   return (
     <>
       <BackLink word={P.word} />

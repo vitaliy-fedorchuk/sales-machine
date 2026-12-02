@@ -69,20 +69,41 @@ export const CASES: readonly Case[] = [
   { title: "Иммерсивная переупаковка строительной компании от названия до отдела продаж", href: stati("immersivnaya-pereupakovka-stroitelnoy-kompanii"), cats: ["rebranding", "marketing"] },
 ];
 
-/** Подставить внутренние адреса опубликованных кейсов и добавить новые (созданные в админке). */
-export const resolveCases = (published: { slug: string; title: string; cats: string[] }[]): Case[] => {
+/** Картка на /keysy так, як її редагують в адмінці («Страницы и списки» → «Кейсы») */
+export type KeysyItem = { title: string; href: string; cat: string; cat2?: string };
+
+const STATI = /^(?:https?:\/\/(?:www\.)?sales-machine\.team)?\/stati\/([^/?#]+)\/?$/;
+
+/** Початковий список для адмінки: кейси-статті — як /stati/<slug> */
+export const KEYSY_ITEMS: KeysyItem[] = CASES.map((c) => ({
+  title: c.title,
+  href: c.href.match(STATI) ? `/stati/${c.href.match(STATI)![1]}` : c.href,
+  cat: c.cats[0],
+  cat2: c.cats[1] ?? "",
+}));
+
+/**
+ * Список карток з адмінки → картки на сторінці. Посилання на кейс /stati/<slug>: опублікований — на нашу
+ * сторінку, ще ні — на старий сайт. Опубліковані кейси, яких немає в списку, додаються зверху самі.
+ */
+export const resolveCases = (published: { slug: string; title: string; cats: string[] }[], items: readonly KeysyItem[] = KEYSY_ITEMS): Case[] => {
   const bySlug = new Map(published.map((p) => [p.slug, p]));
   const seen = new Set<string>();
-  const list: Case[] = CASES.map((c) => {
-    const slug = c.href.startsWith(`${OLD}/stati/`) ? c.href.slice(`${OLD}/stati/`.length) : null;
-    if (!slug || !bySlug.has(slug)) return c;
-    seen.add(slug);
-    return { ...c, href: `/stati/${slug}` };
-  });
   const ids = new Set<string>(CATEGORIES.map((c) => c.id));
+  const isCat = (c: string | undefined): c is CategoryId => !!c && ids.has(c);
+
+  const list: Case[] = items.flatMap((it) => {
+    const cats = [...new Set([it.cat, it.cat2].filter(isCat))];
+    if (!cats.length) return [];
+    const slug = it.href.match(STATI)?.[1];
+    if (!slug) return [{ title: it.title, href: it.href, cats }];
+    if (!bySlug.has(slug)) return [{ title: it.title, href: `${OLD}/stati/${slug}`, cats }];
+    seen.add(slug);
+    return [{ title: it.title, href: `/stati/${slug}`, cats }];
+  });
   for (const p of published) {
     if (seen.has(p.slug)) continue;
-    const cats = p.cats.filter((c): c is CategoryId => ids.has(c));
+    const cats = p.cats.filter(isCat);
     if (cats.length) list.unshift({ title: p.title, href: `/stati/${p.slug}`, cats });
   }
   return list;
