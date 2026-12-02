@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Перегляд dev-версії з телефона в тій самій мережі: DEV_ORIGINS=10.0.0.5 у .env.local (лише для npm run dev)
+  allowedDevOrigins: process.env.DEV_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean),
   // Дубль кейсу на старому сайті (той самий текст під іншою адресою) — ведемо на основну сторінку
   async redirects() {
     return [{ source: "/stati/hozyain-barin-startovaya-rk", destination: "/stati/hb-startovyy-pr", permanent: true }];
