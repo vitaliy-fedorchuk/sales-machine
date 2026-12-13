@@ -107,6 +107,30 @@ export default function PageTransition() {
       return true;
     };
 
+    // Свайп «назад / вперед» від краю в iOS Safari вже візуально показує попередню сторінку:
+    // якщо перехопити popstate і запустити шторку — попередня сторінка (напр. рубрикатор) зʼявиться двічі.
+    // Ловимо і стандартний прапорець e.hasUAVisualTransition (Safari 18+ / Chrome 126+),
+    // і дотик біля краю екрана, який ОС перехопила жестом (для старіших iOS Safari).
+    let edgeStart = 0;
+    let edgeSwipeAt = 0;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) { edgeStart = 0; return; }
+      const x = e.touches[0].clientX;
+      if (x <= 45 || x >= innerWidth - 45) {
+        edgeStart = performance.now();
+      } else {
+        edgeStart = 0;
+        edgeSwipeAt = 0;
+      }
+    };
+    const onTouchCancel = () => {
+      if (edgeStart && performance.now() - edgeStart < 2000) edgeSwipeAt = performance.now();
+      edgeStart = 0;
+    };
+    const onTouchEnd = () => {
+      edgeStart = 0;
+    };
+
     // Назад / вперед у браузері: історія вже на новій адресі, але Next ще не перемалював —
     // зупиняємо його обробник і робимо перехід самі (replace — не плодимо записів в історії).
     const onPop = (e: PopStateEvent) => {
@@ -114,6 +138,21 @@ export default function PageTransition() {
       const from = shownRef.current;
       if (reduce.matches || url.pathname === from) return; // лише хеш / та сама сторінка — як завжди
       if (url.pathname.startsWith("/admin") || from.startsWith("/admin")) return;
+
+      const now = performance.now();
+      const hasVisual = Boolean((e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition);
+      const isEdgeSwipe =
+        hasVisual ||
+        (edgeSwipeAt > 0 && now - edgeSwipeAt < 4000) ||
+        (edgeStart > 0 && now - edgeStart < 4000);
+      edgeStart = 0;
+      edgeSwipeAt = 0;
+      if (isEdgeSwipe) {
+        try { sessionStorage.setItem(SCROLL_KEY(from), String(Math.round(scrollY))); } catch {}
+        if (s.busy) reset();
+        return; // Safari вже виконав візуальний перехід свайпом — не показуємо шторку вдруге
+      }
+
       if (s.busy) {
         // ще накриваємо — просто змінюємо, куди йти; вже відкриваємо — нехай Next робить сам
         if (s.target !== from) { e.stopImmediatePropagation(); s.target = url.pathname; s.dest = url.pathname + url.search + url.hash; s.restore = true; textRef.current!.textContent = pageName(url.pathname); }
@@ -138,9 +177,15 @@ export default function PageTransition() {
 
     window.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPop, true);
+    window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+    window.addEventListener("touchcancel", onTouchCancel, { capture: true, passive: true });
+    window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
     return () => {
       window.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", onPop, true);
+      window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchcancel", onTouchCancel, true);
+      window.removeEventListener("touchend", onTouchEnd, true);
       go = null;
       reset();
     };

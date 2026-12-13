@@ -21,14 +21,14 @@ const CONFIG = {
   pullReset: { duration: 0.8, ease: "elastic.out(1,0.5)" },
   rocketFadeOut: 0.5,
   maxSpeed: 2000,
-  flyMinDuration: 1.5,
-  flyMaxDuration: 3,
-  flyRotateDuration: 1,
+  flyMinDuration: 1.4,
+  flyMaxDuration: 2.6,
+  flyRotateDuration: 0.9,
   flies: 8,
   /** Швидкість мухи: множник тривалості перельоту (менше — швидше), у кожної свій */
-  flySpeed: [0.7, 1.4] as const,
+  flySpeed: [0.75, 1.3] as const,
   /** Остання муха літає в стільки разів швидше за повну зграю */
-  lastFlyBoost: 3,
+  lastFlyBoost: 5.5,
 };
 
 /** Цілі поза грою (фіксований перемикач теми) */
@@ -65,12 +65,13 @@ export default function NotFoundGame() {
     const hit = new Set<HTMLElement>();
     const flyTweens = new Map<HTMLElement, gsap.core.Tween>();
     const flySpeed = new Map<HTMLElement, number>();
-    // 1 — уся зграя жива; для останньої мухи — 1 / lastFlyBoost
-    const pace = () => {
-      const alive = flies.filter((f) => !hit.has(f)).length;
+    // 1 — уся зграя жива; що менше мух — то помітніше прискорюються, остання в lastFlyBoost разів швидша
+    const aliveFlies = () => flies.filter((f) => !hit.has(f)).length;
+    const pace = (alive: number) => {
       if (flies.length < 2) return 1;
-      const k = (alive - 1) / (flies.length - 1);
-      return 1 / CONFIG.lastFlyBoost + (1 - 1 / CONFIG.lastFlyBoost) * k;
+      const k = Math.max(0, (alive - 1) / (flies.length - 1));
+      const min = 1 / CONFIG.lastFlyBoost;
+      return min + (1 - min) * Math.pow(k, 1.35);
     };
     let rocketTween: gsap.core.Tween | null = null;
     let flying = false;
@@ -107,21 +108,47 @@ export default function NotFoundGame() {
 
     // ---------- мухи ----------
     const moveFly = (fly: HTMLElement) => {
-      const maxX = rect.width - fly.offsetWidth;
-      const maxY = rect.height - fly.offsetHeight;
-      const nx = gsap.utils.random(0, maxX);
-      const ny = gsap.utils.random(0, maxY);
+      const maxX = Math.max(0, rect.width - fly.offsetWidth);
+      const maxY = Math.max(0, rect.height - fly.offsetHeight);
       const cur = fly.getBoundingClientRect();
-      const angle = (Math.atan2(ny - (cur.top - rect.top), nx - (cur.left - rect.left)) * 180) / Math.PI + 90;
-      const k = (flySpeed.get(fly) ?? 1) * pace();
-      gsap.to(fly, { rotation: angle, duration: CONFIG.flyRotateDuration * Math.max(0.5, k), ease: "elastic.out(1,0.75)", overwrite: "auto" });
+      const curX = cur.left - rect.left;
+      const curY = cur.top - rect.top;
+      const diag = Math.hypot(rect.width, rect.height) || 1;
+      const alive = aliveFlies();
+
+      // Коли мух лишилося мало — уникаємо коротких кроків на місці, щоб остання муха шустро літала по всьому екрану
+      const minDist = alive <= 2 ? diag * 0.28 : diag * 0.14;
+      let nx = gsap.utils.random(0, maxX);
+      let ny = gsap.utils.random(0, maxY);
+      let dist = Math.hypot(nx - curX, ny - curY);
+      for (let i = 0; i < 4 && dist < minDist; i++) {
+        const cx = gsap.utils.random(0, maxX);
+        const cy = gsap.utils.random(0, maxY);
+        const cd = Math.hypot(cx - curX, cy - curY);
+        if (cd > dist) { nx = cx; ny = cy; dist = cd; }
+      }
+
+      const angle = (Math.atan2(ny - curY, nx - curX) * 180) / Math.PI + 90;
+      const rawSpeed = flySpeed.get(fly) ?? 1;
+      // На останніх 1–2 мухах прибираємо індивідуальне «гальмування», щоб фінальна муха завжди була дуже швидкою
+      const indSpeed = alive === 1 ? Math.min(rawSpeed, 0.85) : alive === 2 ? Math.min(rawSpeed, 1.0) : rawSpeed;
+      const mobileScale = rect.width < 768 ? 0.78 : 1;
+      const distScale = Math.min(1.25, Math.max(0.55, dist / (diag * 0.45)));
+      const k = indSpeed * pace(alive) * mobileScale;
+      const dur = Math.max(0.22, gsap.utils.random(CONFIG.flyMinDuration, CONFIG.flyMaxDuration) * k * distScale);
+      gsap.to(fly, {
+        rotation: angle,
+        duration: Math.max(0.14, CONFIG.flyRotateDuration * Math.min(1, k * 1.4)),
+        ease: "elastic.out(1,0.75)",
+        overwrite: "auto",
+      });
       flyTweens.set(
         fly,
         gsap.to(fly, {
           left: nx,
           top: ny,
-          duration: gsap.utils.random(CONFIG.flyMinDuration, CONFIG.flyMaxDuration) * k,
-          ease: "power1.inOut",
+          duration: dur,
+          ease: alive <= 2 ? "sine.inOut" : "power1.inOut",
           onComplete: () => moveFly(fly),
         }),
       );

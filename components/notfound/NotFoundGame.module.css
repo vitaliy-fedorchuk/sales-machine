@@ -291,9 +291,12 @@
   .controls {
     bottom: 11rem;
   }
+  .rocket {
+    width: 1.375rem;
+  }
   .fly {
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 1.35rem;
+    height: 1.35rem;
   }
   .scoreBox {
     padding: 2rem 1.5rem;
