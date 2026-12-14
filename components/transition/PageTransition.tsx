@@ -57,10 +57,23 @@ export default function PageTransition() {
     const label = labelRef.current!;
     const s = state.current;
 
+    let leaveTl: gsap.core.Timeline | null = null;
+    let leaveRaf1 = 0;
+    let leaveRaf2 = 0;
+
     const reset = () => {
       clearTimeout(s.timer);
+      cancelAnimationFrame(leaveRaf1);
+      cancelAnimationFrame(leaveRaf2);
+      leaveTl?.kill();
+      leaveTl = null;
       gsap.set(panel, { autoAlpha: 0, yPercent: 0 });
       gsap.set(label, { autoAlpha: 0 });
+      for (const el of shiftEls()) {
+        el.style.transition = "";
+        el.style.translate = "";
+        el.style.filter = "";
+      }
       gsap.set(shiftEls(), { clearProps: "transform" });
       s.busy = false;
       getLenis()?.start();
@@ -88,12 +101,40 @@ export default function PageTransition() {
         el.style.filter = cs.filter;
       }
 
-      gsap.timeline()
-        .set(panel, { autoAlpha: 1, yPercent: 0 }, 0)
-        .to(panel, { yPercent: -100, duration: 0.8, ease: "osmo" }, 0)
-        .fromTo(label, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.6, ease: "osmo" }, 0.2)
-        .fromTo(shiftEls(), { y: 0 }, { y: "-15vh", duration: 0.8, ease: "osmo" }, 0)
-        .call(() => (mode === "replace" ? router.replace(s.dest, { scroll: false }) : router.push(s.dest)), [], 0.8);
+      // iOS Safari знімає превʼю попередньої сторінки для свайпу «назад» саме в момент history.pushState.
+      // Якщо викликати router.push на 0.8 с (коли екран уже накритий чорною панеллю нової сторінки),
+      // при свайпі назад Safari покаже цю чорну панель замість реальної попередньої сторінки.
+      // Тому при кліку записуємо новий URL у нативну історію ДО появи шторки (поки видно чисту сторінку),
+      // чекаємо 2 кадри, щоб WebKit зафіксував скріншот, а на 0.8 с робимо router.replace.
+      let pushed = false;
+      if (mode === "push") {
+        try {
+          History.prototype.pushState.call(history, history.state, "", dest);
+          pushed = true;
+        } catch {}
+      }
+
+      const startAnim = () => {
+        if (!s.busy) return;
+        leaveTl = gsap.timeline()
+          .set(panel, { autoAlpha: 1, yPercent: 0 }, 0)
+          .to(panel, { yPercent: -100, duration: 0.8, ease: "osmo" }, 0)
+          .fromTo(label, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.6, ease: "osmo" }, 0.2)
+          .fromTo(shiftEls(), { y: 0 }, { y: "-15vh", duration: 0.8, ease: "osmo" }, 0)
+          .call(() => {
+            leaveTl = null;
+            if (pushed || mode === "replace") router.replace(s.dest, { scroll: false });
+            else router.push(s.dest);
+          }, [], 0.8);
+      };
+
+      if (pushed) {
+        leaveRaf1 = requestAnimationFrame(() => {
+          leaveRaf2 = requestAnimationFrame(startAnim);
+        });
+      } else {
+        startAnim();
+      }
     };
 
     go = (href) => {
@@ -136,7 +177,11 @@ export default function PageTransition() {
     const onPop = (e: PopStateEvent) => {
       const url = new URL(location.href);
       const from = shownRef.current;
-      if (reduce.matches || url.pathname === from) return; // лише хеш / та сама сторінка — як завжди
+      if (reduce.matches) return;
+      if (url.pathname === from) {
+        if (s.busy) reset(); // повернулися «назад» ще до завершення підняття шторки
+        return; // лише хеш / та сама сторінка — як завжди
+      }
       if (url.pathname.startsWith("/admin") || from.startsWith("/admin")) return;
 
       const now = performance.now();
@@ -168,7 +213,9 @@ export default function PageTransition() {
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download") || "noTransition" in a.dataset) return;
       const url = new URL(a.href);
-      if (url.origin !== location.origin || url.pathname === location.pathname) return;
+      if (url.origin !== location.origin) return;
+      if (s.busy) { e.preventDefault(); return; }
+      if (url.pathname === location.pathname) return;
       // Адмінка — без анімації переходу (і вхід туди, і вихід звідти)
       if (url.pathname.startsWith("/admin") || location.pathname.startsWith("/admin")) return;
       e.preventDefault(); // next/link бачить defaultPrevented і сам не навігує
