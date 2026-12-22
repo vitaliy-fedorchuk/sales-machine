@@ -323,7 +323,7 @@ export default function NotFoundGame() {
               <path d="M12 2v20M2 12h20" />
             </svg>
           </span>
-          <span className={styles.pullText}>Потяни</span>
+          <span className={styles.pullText}>Потяни вниз и отпусти</span>
         </div>
         <div ref={rocketRef} className={styles.rocket} aria-hidden="true">
           <svg viewBox="0 0 40 72" width="100%">
