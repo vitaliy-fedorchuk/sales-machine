@@ -319,11 +319,12 @@ export default function NotFoundGame() {
       <div className={styles.controls}>
         <div ref={pullRef} className={styles.pull} aria-hidden="true">
           <span className={styles.knob}>
-            <svg width="22" height="22" viewBox="0 0 24 24">
-              <path d="M12 2v20M2 12h20" />
+            <svg width="44" height="44" viewBox="0 0 44 44">
+              <circle cx="22" cy="22" r="12" />
+              <circle cx="22" cy="22" r="2.25" className={styles.knobDot} />
+              <path d="M22 2v12M22 30v12M2 22h12M30 22h12" />
             </svg>
           </span>
-          <span className={styles.pullText}>Потяни вниз и отпусти</span>
         </div>
         <div ref={rocketRef} className={styles.rocket} aria-hidden="true">
           <svg viewBox="0 0 40 72" width="100%">
@@ -349,7 +350,7 @@ export default function NotFoundGame() {
       ))}
 
       <p className={styles.counter} aria-live="polite">
-        {status === "ready" ? "Потяни ручку и запусти ракету" : `Цели: ${score.hit} / ${score.total}`}
+        {status === "ready" ? "Потяни мишень вниз и отпусти" : `Цели: ${score.hit} / ${score.total}`}
       </p>
 
       <div className={styles.score} role="dialog" aria-hidden={status !== "finished"} aria-label="Результат">

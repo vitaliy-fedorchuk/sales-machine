@@ -87,15 +87,27 @@
   width: 3.5rem;
   height: 3.5rem;
   border: 1px solid var(--ink);
+  border-radius: 50%;
   background: var(--bg);
   transition: background 0.3s ease, transform 0.3s ease;
 }
 
-.knob path {
+.knob svg {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.knob path,
+.knob circle {
   fill: none;
   stroke: var(--ink);
-  stroke-width: 1.5;
-  transition: stroke 0.3s ease;
+  stroke-width: 1.25;
+  transition: stroke 0.3s ease, fill 0.3s ease;
+}
+
+.knob .knobDot {
+  fill: var(--ink);
+  stroke: none;
 }
 
 .pull:hover .knob {
@@ -110,16 +122,14 @@
   background: var(--ink);
 }
 
-.pulling .knob path {
+.pulling .knob path,
+.pulling .knob circle {
   stroke: var(--bg);
 }
 
-.pullText {
-  font: 500 0.75rem/1 var(--font-mono), ui-monospace, monospace;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--mute);
-  pointer-events: none;
+.pulling .knob .knobDot {
+  fill: var(--bg);
+  stroke: none;
 }
 
 .rocket {
